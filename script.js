@@ -19,10 +19,13 @@ const zoneImage = document.getElementById("zoneImage");
 const zoneVocal = document.getElementById("zoneVocal");
 const texte = document.getElementById("texte");
 const image = document.getElementById("image");
-const vocal = document.getElementById("vocal");
+const enregistrer = document.getElementById("enregistrer");
+const apercu = document.getElementById("apercu");
 const nom = document.getElementById("nom");
 const envoyer = document.getElementById("envoyer");
 const liste = document.getElementById("liste");
+ 
+let enAttente = null; // post-it prêt, en attente d'un emplacement
  
 const TAILLE_MAX_AUDIO = 500000; // environ 500 Ko
  
@@ -65,6 +68,52 @@ async function reduireImage(fichier) {
   return toile.toDataURL("image/jpeg", 0.7);
 }
  
+// Enregistrement au micro (30 secondes maximum)
+let micro = null;        // l'enregistreur
+let enregistrement = null; // le son enregistré
+ 
+enregistrer.addEventListener("click", async function () {
+  if (micro && micro.state === "recording") {
+    micro.stop();
+    return;
+  }
+  enregistrer.disabled = true;
+  try {
+    const flux = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const morceaux = [];
+    micro = new MediaRecorder(flux, { audioBitsPerSecond: 32000 });
+    micro.ondataavailable = function (event) { morceaux.push(event.data); };
+    const arret = setTimeout(function () {
+      if (micro.state === "recording") micro.stop();
+    }, 30000);
+    micro.onstop = function () {
+      clearTimeout(arret);
+      flux.getTracks().forEach(function (piste) { piste.stop(); }); // coupe le micro
+      enregistrement = new Blob(morceaux, { type: micro.mimeType });
+      apercu.src = URL.createObjectURL(enregistrement);
+      apercu.hidden = false;
+      enregistrer.textContent = "Recommencer";
+    };
+    enregistrement = null;
+    apercu.hidden = true;
+    micro.start();
+    enregistrer.textContent = "Arrêter";
+  } catch (erreur) {
+    console.error(erreur);
+    alert("Impossible d'utiliser le micro. Vérifie l'autorisation du navigateur.");
+  } finally {
+    enregistrer.disabled = false;
+  }
+});
+ 
+// Efface l'enregistrement quand le formulaire est vidé
+formType.addEventListener("reset", function () {
+  enregistrement = null;
+  apercu.removeAttribute("src");
+  apercu.hidden = true;
+  enregistrer.textContent = "Enregistrer";
+});
+ 
 // Envoi du formulaire
 formType.addEventListener("submit", async function (event) {
   event.preventDefault();
@@ -81,20 +130,40 @@ formType.addEventListener("submit", async function (event) {
       if (!image.files[0]) return alert("Choisis une image.");
       postit.fichier = await reduireImage(image.files[0]);
     } else {
-      if (!vocal.files[0]) return alert("Choisis un fichier audio.");
-      if (vocal.files[0].size > TAILLE_MAX_AUDIO) return alert("Audio trop lourd (500 Ko maximum).");
-      postit.fichier = await lireFichier(vocal.files[0]);
+      if (!enregistrement) return alert("Enregistre un message et clique sur Arrêter.");
+      if (enregistrement.size > TAILLE_MAX_AUDIO) return alert("Message trop long, recommence.");
+      postit.fichier = await lireFichier(enregistrement);
     }
  
-    await base.push(postit);
-    formType.reset();
-    majZones();
+    enAttente = postit;
     menu.hidePopover();
+    alert("Clique sur le bureau pour poser ton post-it.");
   } catch (erreur) {
     console.error(erreur);
     alert("L'envoi n'a pas marché. Essaie un autre fichier ou réessaie.");
   } finally {
     envoyer.disabled = false;
+  }
+});
+ 
+// Un clic sur le bureau pose le post-it en attente
+liste.addEventListener("click", async function (event) {
+  if (!enAttente) return;
+  const cadre = liste.getBoundingClientRect();
+  const postit = enAttente;
+  enAttente = null;
+  postit.x = Math.round((event.clientX - cadre.left) / cadre.width * 100);
+  postit.y = Math.round((event.clientY - cadre.top) / cadre.height * 100);
+  postit.x = Math.min(100, Math.max(0, postit.x));
+  postit.y = Math.min(100, Math.max(0, postit.y));
+  try {
+    await base.push(postit);
+    formType.reset();
+    majZones();
+  } catch (erreur) {
+    console.error(erreur);
+    enAttente = postit;
+    alert("L'envoi n'a pas marché, reclique sur le bureau.");
   }
 });
  
@@ -122,6 +191,11 @@ function ajouterPostIt(postit) {
   const signature = document.createElement("strong");
   signature.textContent = postit.nom;
   ligne.appendChild(signature);
+  const x = postit.x || 0;
+  const y = postit.y || 0;
+  ligne.style.left = x + "%";
+  ligne.style.top = y + "%";
+  ligne.style.transform = "translate(-" + x + "%, -" + y + "%)";
   liste.appendChild(ligne);
 }
  
