@@ -9,188 +9,191 @@ const firebaseConfig = {
 };
  
 firebase.initializeApp(firebaseConfig);
-const base = firebase.database().ref("postits");
+ 
+const base = firebase.database().ref("notes");
  
 const menu = document.getElementById("menu");
-const formType = document.getElementById("formType");
-const zoneTexte = document.getElementById("zoneTexte");
-const zoneImage = document.getElementById("zoneImage");
-const zoneVocal = document.getElementById("zoneVocal");
-const texte = document.getElementById("texte");
-const image = document.getElementById("image");
-const enregistrer = document.getElementById("enregistrer");
-const apercu = document.getElementById("apercu");
-const nom = document.getElementById("nom");
-const envoyer = document.getElementById("envoyer");
-const liste = document.getElementById("liste");
+const noteForm = document.getElementById("noteForm");
+const textZone = document.getElementById("textZone");
+const imageZone = document.getElementById("imageZone");
+const voiceZone = document.getElementById("voiceZone");
+const textInput = document.getElementById("textInput");
+const imageInput = document.getElementById("imageInput");
+const recordButton = document.getElementById("recordButton");
+const preview = document.getElementById("preview");
+const nameInput = document.getElementById("nameInput");
+const sendButton = document.getElementById("sendButton");
+const board = document.getElementById("board");
  
-let enAttente = null;
+let pendingNote = null;
  
-const TAILLE_MAX_AUDIO = 500000;
+const MAX_AUDIO_SIZE = 500000;
  
-function choixActuel() {
-  return formType.querySelector("input[name='type']:checked").value;
+function getChoice() {
+  return noteForm.querySelector("input[name='type']:checked").value;
 }
  
-function majZones() {
-  const choix = choixActuel();
-  zoneTexte.hidden = choix !== "texte";
-  zoneImage.hidden = choix !== "image";
-  zoneVocal.hidden = choix !== "vocal";
+function updateZones() {
+  const choice = getChoice();
+  textZone.hidden = choice !== "text";
+  imageZone.hidden = choice !== "image";
+  voiceZone.hidden = choice !== "voice";
 }
-formType.addEventListener("change", majZones);
  
-function lireFichier(fichier) {
+noteForm.addEventListener("change", updateZones);
+ 
+function readFile(file) {
   return new Promise(function (resolve, reject) {
-    const lecteur = new FileReader();
-    lecteur.onload = function () { resolve(lecteur.result); };
-    lecteur.onerror = reject;
-    lecteur.readAsDataURL(fichier);
+    const reader = new FileReader();
+    reader.onload = function () { resolve(reader.result); };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
   });
 }
  
-async function reduireImage(fichier) {
+async function shrinkImage(file) {
   const photo = new Image();
-  photo.src = await lireFichier(fichier);
+  photo.src = await readFile(file);
   await photo.decode();
-  const echelle = Math.min(1, 800 / Math.max(photo.width, photo.height));
-  const toile = document.createElement("canvas");
-  toile.width = Math.round(photo.width * echelle);
-  toile.height = Math.round(photo.height * echelle);
-  const dessin = toile.getContext("2d");
-  dessin.fillStyle = "white";
-  dessin.fillRect(0, 0, toile.width, toile.height);
-  dessin.drawImage(photo, 0, 0, toile.width, toile.height);
-  return toile.toDataURL("image/jpeg", 0.7);
+  const scale = Math.min(1, 800 / Math.max(photo.width, photo.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(photo.width * scale);
+  canvas.height = Math.round(photo.height * scale);
+  const context = canvas.getContext("2d");
+  context.fillStyle = "white";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(photo, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", 0.7);
 }
  
-let micro = null;
-let enregistrement = null;
+let recorder = null;
  
-enregistrer.addEventListener("click", async function () {
-  if (micro && micro.state === "recording") {
-    micro.stop();
+let recording = null;
+ 
+recordButton.addEventListener("click", async function () {
+  if (recorder && recorder.state === "recording") {
+    recorder.stop();
     return;
   }
-  enregistrer.disabled = true;
+  recordButton.disabled = true;
   try {
-    const flux = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const morceaux = [];
-    micro = new MediaRecorder(flux, { audioBitsPerSecond: 32000 });
-    micro.ondataavailable = function (event) { morceaux.push(event.data); };
-    const arret = setTimeout(function () {
-      if (micro.state === "recording") micro.stop();
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const chunks = [];
+    recorder = new MediaRecorder(stream, { audioBitsPerSecond: 32000 });
+    recorder.ondataavailable = function (event) { chunks.push(event.data); };
+    const timeout = setTimeout(function () {
+      if (recorder.state === "recording") recorder.stop();
     }, 30000);
-    micro.onstop = function () {
-      clearTimeout(arret);
-      flux.getTracks().forEach(function (piste) { piste.stop(); });
-      enregistrement = new Blob(morceaux, { type: micro.mimeType });
-      apercu.src = URL.createObjectURL(enregistrement);
-      apercu.hidden = false;
-      enregistrer.textContent = "Recommencer";
+    recorder.onstop = function () {
+      clearTimeout(timeout);
+      stream.getTracks().forEach(function (track) { track.stop(); });
+      recording = new Blob(chunks, { type: recorder.mimeType });
+      preview.src = URL.createObjectURL(recording);
+      preview.hidden = false;
+      recordButton.textContent = "Recommencer";
     };
-    enregistrement = null;
-    apercu.hidden = true;
-    micro.start();
-    enregistrer.textContent = "Arrêter";
-  } catch (erreur) {
-    console.error(erreur);
+    recording = null;
+    preview.hidden = true;
+    recorder.start();
+    recordButton.textContent = "Arrêter";
+  } catch (error) {
+    console.error(error);
     alert("Impossible d'utiliser le micro. Vérifie l'autorisation du navigateur.");
   } finally {
-    enregistrer.disabled = false;
+    recordButton.disabled = false;
   }
 });
  
-formType.addEventListener("reset", function () {
-  enregistrement = null;
-  apercu.removeAttribute("src");
-  apercu.hidden = true;
-  enregistrer.textContent = "Enregistrer";
+noteForm.addEventListener("reset", function () {
+  recording = null;
+  preview.removeAttribute("src");
+  preview.hidden = true;
+  recordButton.textContent = "Enregistrer";
 });
  
-formType.addEventListener("submit", async function (event) {
+noteForm.addEventListener("submit", async function (event) {
   event.preventDefault();
-  const choix = choixActuel();
-  const postit = { nom: nom.value.trim(), type: choix };
-  if (postit.nom === "") return alert("Écris ton prénom.");
+  const choice = getChoice();
+  const note = { name: nameInput.value.trim(), type: choice };
+  if (note.name === "") return alert("Écris ton prénom.");
  
-  envoyer.disabled = true;
+  sendButton.disabled = true;
   try {
-    if (choix === "texte") {
-      postit.message = texte.value.trim();
-      if (postit.message === "") return alert("Écris un message.");
-    } else if (choix === "image") {
-      if (!image.files[0]) return alert("Choisis une image.");
-      postit.fichier = await reduireImage(image.files[0]);
+    if (choice === "text") {
+      note.message = textInput.value.trim();
+      if (note.message === "") return alert("Écris un message.");
+    } else if (choice === "image") {
+      if (!imageInput.files[0]) return alert("Choisis une image.");
+      note.file = await shrinkImage(imageInput.files[0]);
     } else {
-      if (!enregistrement) return alert("Enregistre un message et clique sur Arrêter.");
-      if (enregistrement.size > TAILLE_MAX_AUDIO) return alert("Message trop long, recommence.");
-      postit.fichier = await lireFichier(enregistrement);
+      if (!recording) return alert("Enregistre un message et clique sur Arrêter.");
+      if (recording.size > MAX_AUDIO_SIZE) return alert("Message trop long, recommence.");
+      note.file = await readFile(recording);
     }
  
-    enAttente = postit;
+    pendingNote = note;
     menu.hidePopover();
     alert("Clique sur le bureau pour poser ton post-it.");
-  } catch (erreur) {
-    console.error(erreur);
+  } catch (error) {
+    console.error(error);
     alert("L'envoi n'a pas marché. Essaie un autre fichier ou réessaie.");
   } finally {
-    envoyer.disabled = false;
+    sendButton.disabled = false;
   }
 });
  
-liste.addEventListener("click", async function (event) {
-  if (!enAttente) return;
-  const cadre = liste.getBoundingClientRect();
-  const postit = enAttente;
-  enAttente = null;
-  postit.x = Math.round((event.clientX - cadre.left) / cadre.width * 100);
-  postit.y = Math.round((event.clientY - cadre.top) / cadre.height * 100);
-  postit.x = Math.min(100, Math.max(0, postit.x));
-  postit.y = Math.min(100, Math.max(0, postit.y));
+board.addEventListener("click", async function (event) {
+  if (!pendingNote) return;
+  const box = board.getBoundingClientRect();
+  const note = pendingNote;
+  pendingNote = null;
+  note.x = Math.round((event.clientX - box.left) / box.width * 100);
+  note.y = Math.round((event.clientY - box.top) / box.height * 100);
+  note.x = Math.min(100, Math.max(0, note.x));
+  note.y = Math.min(100, Math.max(0, note.y));
   try {
-    await base.push(postit);
-    formType.reset();
-    majZones();
-  } catch (erreur) {
-    console.error(erreur);
-    enAttente = postit;
+    await base.push(note);
+    noteForm.reset();
+    updateZones();
+  } catch (error) {
+    console.error(error);
+    pendingNote = note;
     alert("L'envoi n'a pas marché, reclique sur le bureau.");
   }
 });
  
-function ajouterPostIt(postit) {
-  const ligne = document.createElement("li");
-  ligne.className = "postit";
+function addNote(note) {
+  const item = document.createElement("li");
+  item.className = "note";
  
-  if (postit.type === "texte") {
+  if (note.type === "text") {
     const message = document.createElement("p");
-    message.textContent = postit.message;
-    ligne.appendChild(message);
-  } else if (postit.type === "image") {
+    message.textContent = note.message;
+    item.appendChild(message);
+  } else if (note.type === "image") {
     const img = document.createElement("img");
-    img.src = postit.fichier;
-    img.alt = "Image de " + postit.nom;
-    ligne.appendChild(img);
+    img.src = note.file;
+    img.alt = "Image de " + note.name;
+    item.appendChild(img);
   } else {
     const audio = document.createElement("audio");
     audio.controls = true;
-    audio.src = postit.fichier;
-    ligne.appendChild(audio);
+    audio.src = note.file;
+    item.appendChild(audio);
   }
  
-  const signature = document.createElement("strong");
-  signature.textContent = postit.nom;
-  ligne.appendChild(signature);
-  const x = postit.x || 0;
-  const y = postit.y || 0;
-  ligne.style.left = x + "%";
-  ligne.style.top = y + "%";
-  ligne.style.transform = "translate(-" + x + "%, -" + y + "%)";
-  liste.appendChild(ligne);
+  const author = document.createElement("strong");
+  author.textContent = note.name;
+  item.appendChild(author);
+  const x = note.x || 0;
+  const y = note.y || 0;
+  item.style.left = x + "%";
+  item.style.top = y + "%";
+  item.style.transform = "translate(-" + x + "%, -" + y + "%)";
+  board.appendChild(item);
 }
  
 base.on("child_added", function (snapshot) {
-  ajouterPostIt(snapshot.val());
+  addNote(snapshot.val());
 });
  
