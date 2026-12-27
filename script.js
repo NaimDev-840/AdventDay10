@@ -11,7 +11,6 @@ const firebaseConfig = {
 firebase.initializeApp(firebaseConfig);
 const base = firebase.database().ref("postits");
  
-// Les éléments de la page
 const menu = document.getElementById("menu");
 const formType = document.getElementById("formType");
 const zoneTexte = document.getElementById("zoneTexte");
@@ -25,15 +24,14 @@ const nom = document.getElementById("nom");
 const envoyer = document.getElementById("envoyer");
 const liste = document.getElementById("liste");
  
-let enAttente = null; // post-it prêt, en attente d'un emplacement
+let enAttente = null;
  
-const TAILLE_MAX_AUDIO = 500000; // environ 500 Ko
+const TAILLE_MAX_AUDIO = 500000;
  
 function choixActuel() {
   return formType.querySelector("input[name='type']:checked").value;
 }
  
-// Affiche seulement la zone choisie
 function majZones() {
   const choix = choixActuel();
   zoneTexte.hidden = choix !== "texte";
@@ -42,7 +40,6 @@ function majZones() {
 }
 formType.addEventListener("change", majZones);
  
-// Transforme un fichier en texte (data URL)
 function lireFichier(fichier) {
   return new Promise(function (resolve, reject) {
     const lecteur = new FileReader();
@@ -52,7 +49,6 @@ function lireFichier(fichier) {
   });
 }
  
-// Réduit une photo à 800 px maximum pour qu'elle soit légère
 async function reduireImage(fichier) {
   const photo = new Image();
   photo.src = await lireFichier(fichier);
@@ -68,9 +64,8 @@ async function reduireImage(fichier) {
   return toile.toDataURL("image/jpeg", 0.7);
 }
  
-// Enregistrement au micro (30 secondes maximum)
-let micro = null;        // l'enregistreur
-let enregistrement = null; // le son enregistré
+let micro = null;
+let enregistrement = null;
  
 enregistrer.addEventListener("click", async function () {
   if (micro && micro.state === "recording") {
@@ -88,7 +83,7 @@ enregistrer.addEventListener("click", async function () {
     }, 30000);
     micro.onstop = function () {
       clearTimeout(arret);
-      flux.getTracks().forEach(function (piste) { piste.stop(); }); // coupe le micro
+      flux.getTracks().forEach(function (piste) { piste.stop(); });
       enregistrement = new Blob(morceaux, { type: micro.mimeType });
       apercu.src = URL.createObjectURL(enregistrement);
       apercu.hidden = false;
@@ -106,7 +101,6 @@ enregistrer.addEventListener("click", async function () {
   }
 });
  
-// Efface l'enregistrement quand le formulaire est vidé
 formType.addEventListener("reset", function () {
   enregistrement = null;
   apercu.removeAttribute("src");
@@ -114,14 +108,13 @@ formType.addEventListener("reset", function () {
   enregistrer.textContent = "Enregistrer";
 });
  
-// Envoi du formulaire
 formType.addEventListener("submit", async function (event) {
   event.preventDefault();
   const choix = choixActuel();
   const postit = { nom: nom.value.trim(), type: choix };
   if (postit.nom === "") return alert("Écris ton prénom.");
  
-  envoyer.disabled = true; // évite le double envoi
+  envoyer.disabled = true;
   try {
     if (choix === "texte") {
       postit.message = texte.value.trim();
@@ -146,7 +139,6 @@ formType.addEventListener("submit", async function (event) {
   }
 });
  
-// Un clic sur le bureau pose le post-it en attente
 liste.addEventListener("click", async function (event) {
   if (!enAttente) return;
   const cadre = liste.getBoundingClientRect();
@@ -167,7 +159,6 @@ liste.addEventListener("click", async function (event) {
   }
 });
  
-// Fabrique un post-it et le pose sur le bureau
 function ajouterPostIt(postit) {
   const ligne = document.createElement("li");
   ligne.className = "postit";
@@ -199,7 +190,6 @@ function ajouterPostIt(postit) {
   liste.appendChild(ligne);
 }
  
-// Se lance pour chaque post-it, ancien ou nouveau
 base.on("child_added", function (snapshot) {
   ajouterPostIt(snapshot.val());
 });
