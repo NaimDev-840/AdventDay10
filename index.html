@@ -5,6 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Le bureau de Papa</title>
     <link rel="stylesheet" href="style.css">
+    <style>
+        #liste { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 16px; }
+        .postit { background: #fff3a0; color: #222; padding: 12px; width: 200px; box-shadow: 2px 3px 6px rgba(0,0,0,.25); overflow-wrap: break-word; }
+        .postit img, .postit audio { max-width: 100%; }
+    </style>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js" defer></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js" defer></script>
     <script src="script.js" defer></script>
 </head>
 <body>
@@ -17,7 +24,37 @@
             <div class="notebook">
                 <h2>Hey !</h2>
                 <p>Laissez un post it sur le bureau !</p>
+                <ul id="liste"></ul>
             </div>
         </section>
+    </main>
+    <button id="postButton" popovertarget="menu">Laisse un mot !</button>
+    <div id="menu" popover>
+        <h2>Que veux-tu laisser ?</h2>
+        <form id="formType">
+            <label><input type="radio" name="type" value="texte" checked> Texte</label>
+            <label><input type="radio" name="type" value="image"> Image</label>
+            <label><input type="radio" name="type" value="vocal"> Message vocal</label>
+ 
+            <div id="zoneTexte">
+                <textarea id="texte" maxlength="300" placeholder="Ton message"></textarea>
+            </div>
+            <div id="zoneImage" hidden>
+                <input type="file" id="image" accept="image/*">
+            </div>
+            <div id="zoneVocal" hidden>
+                <input type="file" id="vocal" accept="audio/*">
+            </div>
+ 
+            <input type="text" id="nom" placeholder="Ex. Amina" maxlength="30" required>
+            <button type="submit" id="envoyer">Coller</button>
+            <button type="button" popovertarget="menu" popovertargetaction="hide">Fermer</button>
+        </form>
+    </div>
+ 
+    <footer>
+        <p>Fait par Naïm</p>
+    </footer>
 </body>
 </html>
+ 
